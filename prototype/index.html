@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickNumpad 交互原型</title>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+
+  --wall-a: #7C8E9C;
+  --wall-b: #5D6F7E;
+  --menubar: rgba(246, 246, 248, .78);
+  --menubar-ink: #1D1D1F;
+  --win: #FFFFFF;
+  --win-bar: #F3F3F5;
+  --group: #F6F6F8;
+  --line: #DCDCE0;
+  --text: #1D1D1F;
+  --text-2: #6E6E73;
+  --layer: #2F54EB;
+  --layer-ink: #FFFFFF;
+  --layer-soft: #E8EDFF;
+  --warn: #A35F00;
+  --warn-soft: #FFF2D9;
+  --ok: #1F7A36;
+  --ok-soft: #E3F4E7;
+  --cap: #FFFFFF;
+  --cap-edge: #BEC1C8;
+  --cap-dim: #EFEFF2;
+  --cap-ink: #1D1D1F;
+  --shadow-win: 0 0 0 .5px rgba(0,0,0,.18), 0 12px 40px rgba(20,30,45,.28);
+  --focus: 0 0 0 3px rgba(47, 84, 235, .45);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall-a: #2B3B48;
+    --wall-b: #1A2530;
+    --menubar: rgba(36, 36, 38, .74);
+    --menubar-ink: #F2F2F7;
+    --win: #242426;
+    --win-bar: #2E2E31;
+    --group: #2C2C2F;
+    --line: #3E3E43;
+    --text: #F2F2F7;
+    --text-2: #A1A1A8;
+    --layer: #5B7CFF;
+    --layer-ink: #FFFFFF;
+    --layer-soft: #1F2B59;
+    --warn: #FFB547;
+    --warn-soft: #3A2A0E;
+    --ok: #4CD472;
+    --ok-soft: #173A22;
+    --cap: #3B3B3F;
+    --cap-edge: #18181A;
+    --cap-dim: #2F2F33;
+    --cap-ink: #F2F2F7;
+    --shadow-win: 0 0 0 .5px rgba(0,0,0,.6), 0 14px 44px rgba(0,0,0,.55);
+    --focus: 0 0 0 3px rgba(91, 124, 255, .55);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 13px/1.45 var(--font);
+  color: var(--text);
+  background: linear-gradient(160deg, var(--wall-a), var(--wall-b));
+  background-attachment: fixed;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: none; box-shadow: var(--focus); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Menu bar ---------- */
+.menubar {
+  position: sticky; top: 0; z-index: 50;
+  height: 28px; display: flex; align-items: center; gap: 4px;
+  padding: 0 10px;
+  background: var(--menubar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  color: var(--menubar-ink);
+  box-shadow: 0 .5px 0 rgba(0,0,0,.12);
+}
+.menubar .mb-item { padding: 0 8px; white-space: nowrap; }
+.menubar .mb-app { font-weight: 700; }
+.menubar .mb-spacer { flex: 1; }
+.menubar .mb-dim { opacity: .9; }
+.mb-icon-btn {
+  height: 22px; min-width: 30px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 5px; background: transparent;
+}
+.mb-icon-btn[aria-expanded="true"] { background: rgba(127,127,127,.25); }
+@media (max-width: 640px) { .mb-hide-narrow { display: none; } }
+
+/* Menu bar icon: a 3x3 dot grid that changes with the layer state */
+.qn-icon { width: 17px; height: 17px; display: block; overflow: visible; }
+.qn-icon .dot { fill: none; stroke: currentColor; stroke-width: 1.2; transition: fill .08s, stroke .08s; }
+.qn-icon .badge { display: none; }
+[data-state="hold"] .qn-icon .dot,
+[data-state="locked"] .qn-icon .dot { fill: var(--layer); stroke: var(--layer); }
+[data-state="locked"] .qn-icon .b-lock { display: block; }
+[data-state="paused"] .qn-icon .dots,
+[data-state="noperm"] .qn-icon .dots { opacity: .45; }
+[data-state="paused"] .qn-icon .b-slash { display: block; }
+[data-state="noperm"] .qn-icon .b-warn { display: block; }
+
+/* ---------- Menu bar panel ---------- */
+.panel {
+  position: absolute; top: 32px; right: 8px; z-index: 60;
+  width: 292px;
+  background: var(--win);
+  border-radius: 10px;
+  box-shadow: var(--shadow-win);
+  padding: 6px;
+}
+.panel[hidden] { display: none; }
+.panel-head { display: flex; align-items: flex-start; gap: 10px; padding: 8px 8px 10px; }
+.panel-head .ph-text { flex: 1; }
+.panel-head strong { display: block; font-size: 13px; }
+.panel-head .ph-status { color: var(--text-2); font-size: 12px; }
+.panel-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.panel-map { padding: 10px 8px 12px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.panel-map .arrow { color: var(--text-2); }
+.mini-grid { display: grid; grid-template-columns: repeat(3, 26px); gap: 3px; }
+.mini-grid span {
+  height: 24px; display: grid; place-items: center;
+  border-radius: 5px; background: var(--cap-dim); font: 600 12px/1 var(--round);
+}
+.mini-grid.out span { background: var(--layer-soft); color: var(--layer); }
+.mini-grid span.empty { background: transparent; outline: 1px dashed var(--line); color: var(--text-2); }
+.menu-row {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  border: 0; background: transparent; text-align: left;
+  padding: 5px 8px; border-radius: 5px;
+}
+.menu-row:hover:not(:disabled), .menu-row:focus-visible { background: var(--layer); color: var(--layer-ink); box-shadow: none; }
+.menu-row:hover:not(:disabled) kbd, .menu-row:focus-visible kbd { color: inherit; }
+.menu-row:disabled { color: var(--text-2); cursor: default; opacity: .7; }
+.menu-row kbd { font: 12px var(--font); color: var(--text-2); }
+.panel-perm { margin: 2px 6px 6px; padding: 8px 10px; border-radius: 7px; background: var(--warn-soft); color: var(--warn); display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+
+/* ---------- Switch ---------- */
+.switch {
+  flex: none; width: 34px; height: 20px; border-radius: 10px; border: 0; padding: 0;
+  background: rgba(127,127,127,.35); position: relative; transition: background .12s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .12s;
+}
+.switch[aria-checked="true"] { background: var(--layer); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:disabled { opacity: .45; cursor: default; }
+
+/* ---------- Buttons ---------- */
+.btn {
+  border: .5px solid var(--line); background: var(--win); color: var(--text);
+  border-radius: 6px; padding: 4px 12px; min-height: 26px;
+  box-shadow: 0 .5px 1px rgba(0,0,0,.08);
+}
+.btn.primary { background: var(--layer); color: var(--layer-ink); border-color: transparent; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.small { padding: 2px 10px; min-height: 22px; font-size: 12px; }
+.linkish { border: 0; background: none; padding: 0; color: var(--layer); }
+
+/* ---------- Desktop & windows ---------- */
+.desktop {
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 720px);
+  justify-content: center; align-items: start;
+  gap: 28px; padding: 36px 24px 180px;
+}
+.desktop.settings-closed { grid-template-columns: minmax(300px, 560px); }
+@media (max-width: 1100px) {
+  .desktop, .desktop.settings-closed { grid-template-columns: minmax(0, 720px); }
+}
+.window { background: var(--win); border-radius: 11px; box-shadow: var(--shadow-win); overflow: hidden; min-width: 0; }
+.window[hidden] { display: none; }
+.titlebar {
+  position: relative; height: 38px; display: flex; align-items: center; justify-content: center;
+  background: var(--win-bar); border-bottom: .5px solid var(--line);
+}
+.titlebar h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.lights { position: absolute; left: 13px; top: 13px; display: flex; gap: 8px; }
+.lights i, .lights button { width: 12px; height: 12px; border-radius: 50%; display: block; border: 0; padding: 0; }
+.lights .l-r { background: #FF5F57; }
+.lights .l-y { background: #FEBC2E; }
+.lights .l-g { background: #28C840; }
+.win-body { padding: 18px; }
+
+/* ---------- Practice window ---------- */
+.state-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--group); font-size: 12px; font-weight: 600;
+}
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text-2); }
+.pill[data-state="hold"], .pill[data-state="locked"] { background: var(--layer); color: var(--layer-ink); }
+.pill[data-state="hold"]::before, .pill[data-state="locked"]::before { background: var(--layer-ink); }
+.pill[data-state="noperm"], .pill[data-state="paused"] { background: var(--warn-soft); color: var(--warn); }
+.pill[data-state="noperm"]::before, .pill[data-state="paused"]::before { background: var(--warn); }
+.hint { color: var(--text-2); font-size: 12px; }
+.hint b { color: var(--text); font-weight: 600; }
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 12px;
+  background: var(--warn-soft); color: var(--warn);
+}
+.practice {
+  width: 100%; min-height: 150px; resize: vertical;
+  border: .5px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  background: var(--win); font: 500 22px/1.4 var(--round); font-variant-numeric: tabular-nums;
+}
+.practice::placeholder { font: 14px/1.5 var(--font); color: var(--text-2); }
+.practice-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 16px; }
+.practice-tools .btn { flex: none; white-space: nowrap; }
+.log-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.log { list-style: none; margin: 0; padding: 0; font-size: 12px; min-height: 96px; }
+.log li { padding: 3px 0; border-top: .5px solid var(--line); display: flex; gap: 10px; }
+.log li:first-child { border-top: 0; }
+.log time { color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
+.log .empty { color: var(--text-2); }
+.desk-caption { color: rgba(255,255,255,.82); font-size: 12px; margin: 12px 4px 0; }
+
+/* ---------- Settings window ---------- */
+.toolbar-tabs { display: flex; justify-content: center; gap: 4px; padding: 8px 0 10px; background: var(--win-bar); border-bottom: .5px solid var(--line); }
+.tab {
+  border: 0; background: transparent; border-radius: 7px;
+  padding: 5px 14px 4px; display: grid; justify-items: center; gap: 1px; color: var(--text-2); font-size: 11px;
+}
+.tab .tab-glyph { font-size: 18px; line-height: 22px; }
+.tab[aria-selected="true"] { background: rgba(127,127,127,.16); color: var(--text); }
+.settings-body { padding: 18px 20px 22px; }
+.group { background: var(--group); border-radius: 9px; border: .5px solid var(--line); margin-bottom: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 12px; min-height: 40px; }
+.row + .row { border-top: .5px solid var(--line); }
+.row .r-label { display: grid; gap: 1px; }
+.row .r-sub { color: var(--text-2); font-size: 11.5px; }
+.row.indent { padding-left: 28px; }
+.row.disabled { opacity: .45; }
+select {
+  border: .5px solid var(--line); border-radius: 6px; background: var(--win);
+  padding: 3px 8px; min-height: 24px; max-width: 220px;
+}
+.group-title { font-size: 12px; font-weight: 600; margin: 0 0 6px 2px; color: var(--text-2); }
+
+.seg { display: inline-flex; flex-wrap: wrap; background: rgba(127,127,127,.14); border-radius: 7px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 5px; padding: 3px 12px; font-size: 12px; }
+.seg button[aria-pressed="true"] { background: var(--win); box-shadow: 0 .5px 2px rgba(0,0,0,.18); font-weight: 600; }
+.seg button:disabled { color: var(--text-2); cursor: default; }
+
+/* Keyboard: 14.5u wide, drawn on a 58-column quarter-unit grid */
+.kb-wrap { container-type: inline-size; margin: 16px 0 6px; }
+.kb {
+  display: grid; grid-template-columns: repeat(58, 1fr);
+  grid-auto-rows: calc(100cqw / 14.5 * .92);
+  padding: 6px; border-radius: 10px; background: var(--cap-edge);
+}
+.cap {
+  margin: 2px; border-radius: 5px; border: 0; padding: 0 0 0 0;
+  background: var(--cap-dim); color: var(--text-2);
+  box-shadow: inset 0 -1.5px 0 rgba(0,0,0,.14);
+  position: relative; display: grid; place-items: center;
+  font: 500 clamp(8px, 1.9cqw, 13px)/1 var(--font);
+  transition: background .08s, color .08s, transform .06s;
+  min-width: 0; overflow: hidden;
+}
+.cap.letter { background: var(--cap); color: var(--cap-ink); }
+.cap.mod { font-size: clamp(7px, 1.5cqw, 11px); align-items: end; justify-items: start; padding: 0 0 5px 6px; }
+.cap.mapped { background: var(--cap); color: var(--cap-ink); }
+.cap.mapped .c-out { font: 700 clamp(12px, 3.3cqw, 22px)/1 var(--round); color: var(--layer); }
+.cap.mapped .c-src { position: absolute; top: 3px; left: 5px; font: 500 clamp(7px, 1.4cqw, 10px)/1 var(--font); color: var(--text-2); }
+.cap.mapped .c-out.long { font-size: clamp(9px, 2cqw, 14px); }
+.cap .lbl-short { display: none; }
+.cap.trigger { background: var(--layer-soft); color: var(--layer); font-weight: 600; }
+.cap.trigger .c-tag { position: absolute; top: 4px; right: 5px; font-size: clamp(7px, 1.3cqw, 10px); }
+.kb.live .cap.mapped { background: var(--layer); }
+.kb.live .cap.mapped .c-out, .kb.live .cap.mapped .c-src { color: var(--layer-ink); }
+.kb.live .cap.trigger { background: var(--layer); color: var(--layer-ink); }
+.kb.capturing .cap.bindable { cursor: crosshair; }
+.kb.capturing .cap.bindable:hover { outline: 2px solid var(--layer); outline-offset: -2px; }
+.cap.hit { transform: translateY(1px); filter: brightness(1.25); }
+.kb-note { font-size: 11.5px; color: var(--text-2); margin: 0 0 14px; }
+@container (max-width: 620px) {
+  .cap .c-src, .cap .c-tag, .cap .lbl-long { display: none; }
+  .cap .lbl-short { display: inline; }
+  .cap.mod { align-items: center; justify-items: center; padding: 0; font-size: clamp(9px, 2.6cqw, 13px); }
+  .cap.mapped .c-out.long { font-size: clamp(10px, 3cqw, 14px); }
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: .5px solid var(--line); background: var(--win); border-radius: 7px; padding: 4px 9px 4px 5px;
+}
+.chip .ch-out { min-width: 24px; height: 22px; padding: 0 4px; border-radius: 5px; display: grid; place-items: center; background: var(--layer-soft); color: var(--layer); font: 700 13px/1 var(--round); }
+.chip .ch-key { font-size: 12px; color: var(--text-2); }
+.chip.unbound .ch-key { color: var(--warn); }
+.chip[aria-pressed="true"] { border-color: var(--layer); box-shadow: 0 0 0 1.5px var(--layer); }
+.chips.off .chip { opacity: .45; }
+
+.callout { margin: 0 12px 12px; padding: 9px 12px; border-radius: 8px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.callout.capture { background: var(--layer-soft); color: var(--layer); }
+.callout.error, .callout.confirm { background: var(--warn-soft); color: var(--warn); }
+.callout.ok { background: var(--ok-soft); color: var(--ok); }
+.callout .actions { display: flex; gap: 6px; }
+
+.perm-ok { color: var(--ok); font-weight: 600; }
+.perm-no { color: var(--warn); font-weight: 600; }
+.app-list { margin: 0; padding: 0; list-style: none; text-align: right; color: var(--text-2); font-size: 12px; }
+
+/* ---------- HUD ---------- */
+.hud {
+  position: fixed; left: 50%; bottom: 28px; z-index: 70;
+  transform: translateX(-50%) translateY(8px); opacity: 0; pointer-events: none;
+  padding: 12px; border-radius: 16px;
+  background: rgba(30, 32, 38, .78); color: #fff;
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 10px 40px rgba(0,0,0,.35);
+  transition: opacity .12s, transform .12s;
+}
+.hud.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.hud-grid { display: grid; grid-template-columns: repeat(4, 54px); grid-auto-rows: 54px; gap: 6px; }
+.hk {
+  border-radius: 9px; background: rgba(255,255,255,.12); position: relative;
+  display: grid; place-items: center; transition: background .06s, transform .06s;
+}
+.hk .hk-out { font: 700 24px/1 var(--round); }
+.hk .hk-src { position: absolute; top: 5px; left: 7px; font-size: 10.5px; color: rgba(255,255,255,.62); }
+.hk.wide .hk-out { font-size: 15px; }
+.hk.unbound { background: transparent; outline: 1px dashed rgba(255,255,255,.3); }
+.hk.unbound .hk-out { color: rgba(255,255,255,.4); }
+.hk.hit { background: var(--layer); transform: scale(.94); }
+.hud-foot { text-align: center; font-size: 11.5px; color: rgba(255,255,255,.7); margin-top: 9px; }
+
+.lockbar {
+  position: fixed; left: 50%; bottom: 28px; z-index: 70;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 16px 9px 12px; border-radius: 999px;
+  background: var(--layer); color: var(--layer-ink); font-weight: 600;
+  box-shadow: 0 8px 30px rgba(0,0,0,.3);
+  white-space: nowrap;
+}
+.lockbar[hidden] { display: none; }
+.lockbar.notice { background: rgba(30,32,38,.88); }
+.lockbar kbd { font: 600 11px var(--font); padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.22); }
+.lockbar.shake { animation: shake .28s; }
+@keyframes shake { 20%, 60% { transform: translateX(calc(-50% - 6px)); } 40%, 80% { transform: translateX(calc(-50% + 6px)); } }
+
+/* ---------- Onboarding ---------- */
+.scrim { position: fixed; inset: 0; z-index: 80; background: rgba(10, 14, 20, .38); display: grid; place-items: center; padding: 20px; }
+.scrim[hidden] { display: none; }
+.sheet {
+  width: min(540px, 100%); max-height: calc(100vh - 40px); overflow: auto;
+  background: var(--win); border-radius: 14px; box-shadow: var(--shadow-win);
+  padding: 26px 28px 22px; position: relative;
+}
+.sheet-close { position: absolute; top: 12px; right: 12px; border: 0; background: transparent; color: var(--text-2); font-size: 12px; padding: 4px 8px; border-radius: 6px; }
+.steps { display: flex; gap: 6px; align-items: center; color: var(--text-2); font-size: 12px; margin-bottom: 14px; }
+.steps i { width: 22px; height: 3px; border-radius: 2px; background: var(--line); }
+.steps i.on { background: var(--layer); }
+.sheet h1 { font-size: 22px; line-height: 1.3; font-weight: 650; margin: 0 0 8px; letter-spacing: -.01em; }
+.sheet p { margin: 0 0 16px; color: var(--text-2); font-size: 13.5px; max-width: 34em; }
+.sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 20px; }
+.sheet-foot .right { display: flex; gap: 8px; margin-left: auto; }
+
+.demo { display: flex; gap: 26px; align-items: center; justify-content: center; padding: 22px 12px; background: var(--group); border-radius: 12px; flex-wrap: wrap; }
+.demo-keys { display: grid; gap: 6px; }
+.demo-row { display: flex; gap: 6px; }
+.demo-row:nth-child(2) { margin-left: 12px; }
+.demo-row:nth-child(3) { margin-left: 30px; }
+.dk {
+  width: 46px; height: 44px; border-radius: 7px; background: var(--cap); color: var(--cap-ink);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.14), 0 0 0 .5px var(--cap-edge);
+  display: grid; place-items: center; position: relative; font: 600 15px/1 var(--font);
+  transition: background .12s, color .12s, transform .08s;
+}
+.dk .d-out { display: none; font: 700 22px/1 var(--round); }
+.dk .d-src { font: 600 15px/1 var(--font); }
+.demo.on .dk.m { background: var(--layer); color: var(--layer-ink); }
+.demo.on .dk.m .d-out { display: block; }
+.demo.on .dk.m .d-src { position: absolute; top: 4px; left: 6px; font-size: 10px; opacity: .75; }
+.dk.hit { transform: translateY(2px) scale(.96); }
+.dk.opt { width: 86px; font-size: 12px; justify-items: start; align-items: end; padding: 0 0 7px 9px; }
+.demo.on .dk.opt { background: var(--layer); color: var(--layer-ink); transform: translateY(2px); }
+.demo-side { display: grid; gap: 10px; justify-items: start; }
+.demo-field { min-width: 120px; padding: 8px 12px; border-radius: 8px; background: var(--win); border: .5px solid var(--line); font: 600 22px/1.2 var(--round); min-height: 44px; }
+.demo-field::after { content: ""; display: inline-block; width: 2px; height: 22px; background: var(--layer); vertical-align: -3px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.demo-caption { font-size: 12px; color: var(--text-2); }
+
+.perm-card { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 12px; background: var(--group); }
+.perm-card .pc-text { flex: 1; display: grid; gap: 2px; }
+.perm-card .pc-state { font-weight: 600; }
+.perm-card .pc-state.ok { color: var(--ok); }
+.perm-card .pc-state.no { color: var(--warn); }
+.perm-card .pc-sub { font-size: 12px; color: var(--text-2); }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--layer); border-radius: 50%; display: inline-block; vertical-align: -2px; margin-right: 6px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.preset-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+@media (max-width: 520px) { .preset-cards { grid-template-columns: 1fr; } }
+.preset-card {
+  border: 1px solid var(--line); background: var(--win); border-radius: 11px; padding: 12px; text-align: left;
+  display: grid; gap: 8px; justify-items: start;
+}
+.preset-card[aria-pressed="true"] { border-color: var(--layer); box-shadow: 0 0 0 1.5px var(--layer); }
+.preset-card .pc-name { font-weight: 650; }
+.preset-card .pc-desc { font-size: 11.5px; color: var(--text-2); }
+.trial { width: 100%; border: .5px solid var(--line); border-radius: 8px; padding: 9px 12px; font: 500 18px/1.3 var(--round); background: var(--win); }
+.trial::placeholder { font: 13px var(--font); color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Menu bar -->
+<header class="menubar">
+  <span class="mb-item" aria-hidden="true"></span>
+  <span class="mb-item mb-app">文本编辑</span>
+  <span class="mb-item mb-hide-narrow">文件</span>
+  <span class="mb-item mb-hide-narrow">编辑</span>
+  <span class="mb-item mb-hide-narrow">格式</span>
+  <span class="mb-spacer"></span>
+  <button class="mb-icon-btn" id="qn-btn" aria-haspopup="true" aria-expanded="false" aria-controls="panel" data-state="idle" title="QuickNumpad">
+    <svg class="qn-icon" viewBox="0 0 18 18" aria-hidden="true">
+      <g class="dots">
+        <rect class="dot" x="1.6" y="1.6" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="7.2" y="1.6" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="12.8" y="1.6" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="1.6" y="7.2" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="7.2" y="7.2" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="12.8" y="7.2" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="1.6" y="12.8" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="7.2" y="12.8" width="3.6" height="3.6" rx="1"/>
+        <rect class="dot" x="12.8" y="12.8" width="3.6" height="3.6" rx="1"/>
+      </g>
+      <g class="badge b-lock"><rect x="11" y="12" width="7.5" height="6" rx="1.2" fill="currentColor"/><path d="M12.6 12V10.6a2.15 2.15 0 0 1 4.3 0V12" fill="none" stroke="currentColor" stroke-width="1.3"/></g>
+      <g class="badge b-slash"><line x1="1" y1="17" x2="17" y2="1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></g>
+      <g class="badge b-warn"><circle cx="14.5" cy="14.5" r="4" fill="#E8A100"/><rect x="13.85" y="12" width="1.3" height="3.2" rx=".6" fill="#fff"/><circle cx="14.5" cy="16.6" r=".75" fill="#fff"/></g>
+    </svg>
+    <span class="visually-hidden">QuickNumpad 菜单</span>
+  </button>
+  <span class="mb-item mb-dim mb-hide-narrow" aria-hidden="true">拼</span>
+  <span class="mb-item mb-dim" id="clock" aria-hidden="true"></span>
+</header>
+
+<div class="panel" id="panel" role="menu" aria-label="QuickNumpad" hidden></div>
+
+<main class="desktop" id="desktop">
+  <div>
+    <section class="window" aria-labelledby="practice-title">
+      <header class="titlebar">
+        <span class="lights" aria-hidden="true"><i class="l-r"></i><i class="l-y"></i><i class="l-g"></i></span>
+        <h2 id="practice-title">试打</h2>
+      </header>
+      <div class="win-body">
+        <div class="state-row">
+          <span class="pill" id="pill" data-state="idle" aria-live="polite"></span>
+          <span class="hint" id="hint"></span>
+        </div>
+        <div id="perm-banner"></div>
+        <label class="visually-hidden" for="practice">试打区</label>
+        <textarea class="practice" id="practice" data-practice spellcheck="false" autocomplete="off"></textarea>
+        <div class="practice-tools">
+          <span class="hint">键盘上的按键在这个页面里会按 QuickNumpad 的规则处理。</span>
+          <button class="btn small" id="clear-practice">清空</button>
+        </div>
+        <h3 class="log-title">按键记录</h3>
+        <ol class="log" id="log" aria-live="off"></ol>
+      </div>
+    </section>
+    <p class="desk-caption">QuickNumpad 交互原型 v0.1。产品与技术说明见 docs/design.md。</p>
+  </div>
+
+  <section class="window" id="settings-win" aria-labelledby="settings-title">
+    <header class="titlebar">
+      <span class="lights"><button class="l-r" id="close-settings" aria-label="关闭设置"></button><i class="l-y" aria-hidden="true"></i><i class="l-g" aria-hidden="true"></i></span>
+      <h2 id="settings-title">QuickNumpad 设置</h2>
+    </header>
+    <nav class="toolbar-tabs" role="tablist" aria-label="设置分类" id="tabs"></nav>
+    <div class="settings-body" id="settings-body" role="tabpanel"></div>
+  </section>
+</main>
+
+<!-- HUD & lock bar -->
+<div class="hud" id="hud" aria-hidden="true"><div class="hud-grid" id="hud-grid"></div><div class="hud-foot" id="hud-foot"></div></div>
+<div class="lockbar" id="lockbar" role="status" hidden></div>
+
+<!-- Onboarding -->
+<div class="scrim" id="onboarding">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ob-title" id="ob-sheet"></div>
+</div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+
+/* ---------- Static data ---------- */
+const ROW_Q = ['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP','BracketLeft','BracketRight'];
+const ROW_A = ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote'];
+const ROW_Z = ['KeyZ','KeyX','KeyC','KeyV','KeyB','KeyN','KeyM','Comma','Period','Slash'];
+const ROW_NUM = ['Backquote','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0','Minus','Equal'];
+
+const KEYBOARD = [
+  [...ROW_NUM.map(c => [c, 1]), ['Backspace', 1.5]],
+  [['Tab', 1.5], ...ROW_Q.map(c => [c, 1]), ['Backslash', 1]],
+  [['CapsLock', 1.75], ...ROW_A.map(c => [c, 1]), ['Enter', 1.75]],
+  [['ShiftLeft', 2.25], ...ROW_Z.map(c => [c, 1]), ['ShiftRight', 2.25]],
+  [['Fn', 1], ['ControlLeft', 1], ['AltLeft', 1], ['MetaLeft', 1.25], ['Space', 5], ['MetaRight', 1.25], ['AltRight', 1], ['ArrowLeft', 1], ['ArrowDown', 1], ['ArrowRight', 1]],
+];
+
+const CAP_LABEL = {
+  Backquote:'`', Minus:'-', Equal:'=', Backspace:'delete', Tab:'tab', BracketLeft:'[', BracketRight:']', Backslash:'\\',
+  CapsLock:'caps lock', Semicolon:';', Quote:"'", Enter:'return', ShiftLeft:'shift', ShiftRight:'shift',
+  Comma:',', Period:'.', Slash:'/', Fn:'fn', ControlLeft:'control', AltLeft:'option', MetaLeft:'command',
+  Space:'', MetaRight:'command', AltRight:'option', ArrowLeft:'←', ArrowDown:'↓', ArrowRight:'→',
+};
+const KEY_NAME = {
+  Space:'空格', Enter:'Return', Backspace:'Delete', Tab:'Tab', CapsLock:'Caps Lock', Escape:'Esc',
+  AltLeft:'左 Option', AltRight:'右 Option', ControlLeft:'左 Control', ControlRight:'右 Control',
+  MetaLeft:'左 Command', MetaRight:'右 Command', ShiftLeft:'左 Shift', ShiftRight:'右 Shift',
+  ArrowLeft:'←', ArrowRight:'→', ArrowUp:'↑', ArrowDown:'↓', Fn:'Fn',
+};
+const CAP_SHORT = { Backspace:'⌫', Tab:'⇥', CapsLock:'⇪', Enter:'↩', ShiftLeft:'⇧', ShiftRight:'⇧', ControlLeft:'⌃', AltLeft:'⌥', AltRight:'⌥', MetaLeft:'⌘', MetaRight:'⌘', Fn:'fn' };
+const capInner = code => code in CAP_SHORT
+  ? `<span class="lbl-long">${capLabel(code)}</span><span class="lbl-short">${CAP_SHORT[code]}</span>`
+  : capLabel(code);
+const MOD_CODES = new Set(['AltLeft','AltRight','ControlLeft','ControlRight','MetaLeft','MetaRight']);
+const PUNCT = new Set(['Backquote','Minus','Equal','BracketLeft','BracketRight','Backslash','Semicolon','Quote','Comma','Period','Slash','Space','Enter']);
+
+function capLabel(code) {
+  if (code in CAP_LABEL) return CAP_LABEL[code];
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  return code;
+}
+function keyName(code) {
+  if (!code) return '未绑定';
+  if (code in KEY_NAME) return KEY_NAME[code];
+  return capLabel(code).toUpperCase();
+}
+const isBindable = code => /^(Key[A-Z]|Digit\d)$/.test(code) || PUNCT.has(code);
+
+const OUTS = ['7','8','9','4','5','6','1','2','3','0','.','enter'];
+const OPS = ['-','+','*','/'];
+const OUT_DISPLAY = { '.':'.', enter:'Enter', '-':'−', '+':'+', '*':'×', '/':'÷' };
+const OUT_TEXT = { enter:'\n' };
+const outDisplay = o => OUT_DISPLAY[o] ?? o;
+const outText = o => OUT_TEXT[o] ?? o;
+
+const PRESETS = {
+  J: { name:'J 中心', center:'KeyJ', desc:'右手在主键位，食指放在 J 上' },
+  K: { name:'K 中心', center:'KeyK', desc:'中指放在 5 上，和真实小键盘的手型一样' },
+  D: { name:'D 中心', center:'KeyD', desc:'左手录数字，右手握鼠标' },
+};
+const TRIGGERS = { AltLeft:'左 Option', AltRight:'右 Option', ControlRight:'右 Control' };
+
+/* Derive a full layout from a single center key (the key for 5). */
+function derive(center) {
+  const i = ROW_A.indexOf(center);
+  const at = (row, j) => (j >= 0 && j < row.length ? row[j] : null);
+  return {
+    '7': at(ROW_Q, i - 1), '8': at(ROW_Q, i), '9': at(ROW_Q, i + 1),
+    '4': at(ROW_A, i - 1), '5': center,       '6': at(ROW_A, i + 1),
+    '1': at(ROW_Z, i - 1), '2': at(ROW_Z, i), '3': at(ROW_Z, i + 1),
+    '0': 'Space', '.': at(ROW_Z, i + 2), enter: 'Enter',
+    '-': at(ROW_Q, i + 2), '+': at(ROW_A, i + 2), '*': at(ROW_Q, i + 3), '/': at(ROW_Z, i + 3),
+  };
+}
+
+/* ---------- State ---------- */
+const S = {
+  permission: false, enabled: true,
+  trigger: 'AltLeft', hudDelay: 300, showHUD: true,
+  lockEnabled: false, doubleTap: true, autoExit: 30, unmapped: 'block',
+  preset: 'J', map: derive('KeyJ'), opsEnabled: false, outputType: 'keypad',
+  launchAtLogin: true,
+
+  mode: 'idle',            // idle | hold | locked
+  triggerHeld: false, lastTriggerDown: 0, keySinceTrigger: false,
+  heldMods: new Set(), hudVisible: false,
+  capture: null, pending: null, notice: null,
+  tab: 'layout', settingsOpen: true, panelOpen: false,
+  obOpen: true, obStep: 1, obWaiting: false,
+  log: [],
+};
+
+const trigName = () => TRIGGERS[S.trigger];
+const paused = () => !S.enabled || !S.permission;
+const layerOn = () => S.mode === 'hold' || S.mode === 'locked';
+function visualState() {
+  if (!S.permission) return 'noperm';
+  if (!S.enabled) return 'paused';
+  return S.mode;
+}
+function activeOutputs() { return S.opsEnabled ? [...OUTS, ...OPS] : OUTS; }
+function activeReverse() {
+  const m = new Map();
+  for (const o of activeOutputs()) if (S.map[o]) m.set(S.map[o], o);
+  return m;
+}
+
+/* ---------- Log ---------- */
+function log(text) {
+  const d = new Date();
+  const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  S.log.unshift({ t, text });
+  S.log.length = Math.min(S.log.length, 6);
+  renderLog();
+}
+
+/* ---------- Layer state machine ---------- */
+let hudTimer = null, lockTimer = null, noticeTimer = null;
+
+function startHold() {
+  S.mode = 'hold';
+  log(`按下${trigName()}，数字层生效`);
+  clearTimeout(hudTimer);
+  if (S.showHUD) hudTimer = setTimeout(() => { if (S.mode === 'hold') { S.hudVisible = true; renderHUD(); } }, S.hudDelay);
+  renderStatus();
+}
+function endHold() {
+  S.mode = 'idle';
+  clearTimeout(hudTimer);
+  S.hudVisible = false;
+  log(`松开${trigName()}，恢复正常打字`);
+  renderStatus();
+}
+function enterLock() {
+  S.mode = 'locked';
+  clearTimeout(hudTimer);
+  S.hudVisible = false;
+  armLockTimer();
+  log('进入锁定，不按触发键也能输入数字');
+  renderStatus();
+}
+function exitLock(reason) {
+  if (S.mode !== 'locked') return;
+  clearTimeout(lockTimer);
+  S.mode = 'idle';
+  log(reason || '退出锁定');
+  if (S.triggerHeld) { startHold(); return; }
+  renderStatus();
+}
+function armLockTimer() {
+  clearTimeout(lockTimer);
+  if (S.mode === 'locked' && S.autoExit > 0) {
+    lockTimer = setTimeout(() => {
+      exitLock(`${S.autoExit} 秒没有输入，自动退出锁定`);
+      showNotice(`${S.autoExit} 秒没有输入，已退出数字模式`);
+    }, S.autoExit * 1000);
+  }
+}
+function triggerDown() {
+  const now = performance.now();
+  const isDouble = S.lockEnabled && S.doubleTap && !S.keySinceTrigger && now - S.lastTriggerDown < 350;
+  S.lastTriggerDown = isDouble ? 0 : now;
+  S.keySinceTrigger = false;
+  S.triggerHeld = true;
+  if (isDouble) {
+    if (S.mode === 'locked') exitLock('双击触发键，退出锁定');
+    else enterLock();
+    return;
+  }
+  if (S.mode === 'idle') startHold();
+}
+function triggerUp() {
+  S.triggerHeld = false;
+  if (S.mode === 'hold') endHold();
+}
+function releaseAll() {
+  S.heldMods.clear();
+  if (S.triggerHeld) triggerUp();
+}
+
+/* ---------- Text insertion (keeps native IME / dead-key input out while the layer is on) ---------- */
+function practiceField() {
+  const a = document.activeElement;
+  return a && a.matches && a.matches('[data-practice]') ? a : null;
+}
+function snapshot(el) { el._qnSnap = { v: el.value, s: el.selectionStart, e: el.selectionEnd }; }
+function insertText(el, text) {
+  el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end');
+  snapshot(el);
+}
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.matches || !el.matches('[data-practice]')) return;
+  if (layerOn() && /Composition/.test(e.inputType || '') && el._qnSnap) {
+    el.value = el._qnSnap.v;
+    el.setSelectionRange(el._qnSnap.s, el._qnSnap.e);
+    return;
+  }
+  snapshot(el);
+}, true);
+
+/* ---------- Keyboard handling ---------- */
+function onKeyDown(e) {
+  if (MOD_CODES.has(e.code)) S.heldMods.add(e.code);
+
+  if (S.pending && e.code === 'Escape') { e.preventDefault(); cancelPending(); return; }
+  if (S.capture) { handleCapture(e); return; }
+
+  if (e.code === S.trigger) {
+    if (!e.repeat && !paused()) triggerDown();
+    return;
+  }
+  if (MOD_CODES.has(e.code) || e.code.startsWith('Shift')) return;
+  S.keySinceTrigger = true;
+
+  // Global shortcut ⌃⌥N toggles the lock.
+  if (e.code === 'KeyN' && e.ctrlKey && e.altKey && !e.metaKey) {
+    if (S.lockEnabled && !paused()) {
+      e.preventDefault();
+      if (S.mode === 'locked') exitLock('按 ⌃⌥N，退出锁定'); else enterLock();
+    }
+    return;
+  }
+
+  if (e.code === 'Escape' && S.panelOpen && !layerOn()) { setPanel(false); $('#qn-btn').focus(); return; }
+  if (paused() || !layerOn()) return;
+
+  if (e.code === 'Escape' && S.mode === 'locked') { e.preventDefault(); exitLock('按 Esc，退出锁定'); return; }
+
+  const otherMods = [...S.heldMods].filter(c => c !== S.trigger);
+  if (otherMods.length || e.metaKey) {
+    if (!e.repeat) log(`${(otherMods.length ? otherMods : ['MetaLeft']).map(keyName).join(' + ')} + ${keyName(e.code)} 是快捷键，原样放行`);
+    return;
+  }
+
+  const out = activeReverse().get(e.code);
+  if (out) {
+    e.preventDefault();
+    const field = practiceField();
+    if (field) insertText(field, outText(out));
+    flash(out, e.code);
+    if (!e.repeat) {
+      const kind = S.outputType === 'keypad' ? '小键盘' : '主键盘';
+      const shown = out === 'enter' && S.outputType !== 'keypad' ? 'Return' : outDisplay(out);
+      log(`${keyName(e.code)} → ${kind} ${shown}${field ? '' : '（焦点不在输入框）'}`);
+    }
+    if (S.mode === 'locked') armLockTimer();
+    return;
+  }
+
+  if (S.mode === 'locked' && isBindable(e.code)) {
+    if (S.unmapped === 'block') {
+      e.preventDefault();
+      shakeLockbar();
+      if (!e.repeat) log(`${keyName(e.code)} 没有映射，已拦截`);
+      armLockTimer();
+    } else if (S.unmapped === 'exit') {
+      exitLock(`按下 ${keyName(e.code)}，退出锁定并照常输入`);
+    } else if (!e.repeat) {
+      log(`${keyName(e.code)} 没有映射，照常输入`);
+    }
+    return;
+  }
+  if (S.mode === 'hold' && !e.repeat) log(`${trigName()} + ${keyName(e.code)} 没有映射，照常输入`);
+}
+function onKeyUp(e) {
+  S.heldMods.delete(e.code);
+  if (e.code === S.trigger) triggerUp();
+}
+document.addEventListener('keydown', onKeyDown, true);
+document.addEventListener('keyup', onKeyUp, true);
+window.addEventListener('blur', releaseAll);
+
+/* ---------- Custom binding ---------- */
+function startCapture(out) {
+  S.capture = S.capture === out ? null : out;
+  S.pending = null; S.notice = null;
+  renderSettings();
+}
+function handleCapture(e) {
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  if (e.code === 'Escape') { S.capture = null; S.notice = null; renderSettings(); return; }
+  tryBind(e.code);
+}
+function tryBind(code) {
+  const out = S.capture;
+  if (code === S.trigger) {
+    S.notice = { kind:'error', text:`${trigName()} 是触发键，不能绑定为数字。请换一个键。` };
+  } else if (!isBindable(code)) {
+    S.notice = { kind:'error', text:`${keyName(code)} 不能绑定。只能用字母、符号、空格或 Return，请换一个键。` };
+  } else if (S.map[out] === code) {
+    S.capture = null; S.notice = null;
+  } else {
+    const other = [...OUTS, ...OPS].find(k => k !== out && S.map[k] === code);
+    if (other) { S.pending = { code, out, other }; S.capture = null; S.notice = null; }
+    else { bind(out, code); return; }
+  }
+  renderSettings();
+}
+function bind(out, code, other) {
+  if (other) S.map[other] = null;
+  S.map[out] = code;
+  S.preset = 'custom';
+  S.capture = null; S.pending = null;
+  S.notice = { kind:'ok', text: other
+    ? `${outDisplay(out)} 已改为 ${keyName(code)}，${outDisplay(other)} 现在未绑定。`
+    : `${outDisplay(out)} 已改为 ${keyName(code)}。` };
+  renderAll();
+}
+function cancelPending() { S.pending = null; renderSettings(); }
+function applyPreset(k) {
+  S.preset = k; S.map = derive(PRESETS[k].center);
+  S.capture = null; S.pending = null; S.notice = null;
+  renderAll();
+}
+
+/* ---------- Rendering ---------- */
+const STATE_TEXT = { idle:'待命', hold:'按住中', locked:'已锁定', paused:'已暂停', noperm:'需要权限' };
+function statusLine() {
+  const v = visualState();
+  if (v === 'noperm') return '需要辅助功能权限才能工作';
+  if (v === 'paused') return '已暂停，按键不会被改写';
+  if (v === 'hold') return '数字层已生效';
+  if (v === 'locked') return '数字模式已锁定，按 Esc 退出';
+  return `按住${trigName()} 输入数字${S.lockEnabled && S.doubleTap ? '，双击锁定' : ''}`;
+}
+function keysFor(outs) { return outs.map(o => capLabel(S.map[o] || '') || '–'); }
+
+function renderStatus() {
+  const v = visualState();
+  $('#qn-btn').dataset.state = v;
+  const pill = $('#pill');
+  pill.dataset.state = v;
+  pill.textContent = STATE_TEXT[v];
+  const mid = keysFor(['4','5','6']).join(' ');
+  $('#hint').innerHTML = v === 'locked'
+    ? '直接按 <b>' + mid + '</b> 输入 4 5 6，按 <b>Esc</b> 退出'
+    : '按住 <b>' + trigName() + '</b>，再按 <b>' + mid + '</b>';
+  $('#perm-banner').innerHTML = S.permission ? '' :
+    '<div class="banner"><span>QuickNumpad 还没有辅助功能权限，数字层不会生效。</span><button class="btn small primary" data-act="grant">授权</button></div>';
+  $('#practice').placeholder = `在这里试打。按住${trigName()}，再按 ${mid}。`;
+  const kb = $('#kb');
+  if (kb) kb.classList.toggle('live', layerOn() && !paused());
+  renderHUD();
+  renderLockbar();
+  if (S.panelOpen) renderPanel();
+}
+
+function renderLog() {
+  $('#log').innerHTML = S.log.length
+    ? S.log.map(l => `<li><time>${l.t}</time><span>${l.text}</span></li>`).join('')
+    : '<li class="empty">还没有按键。按住触发键试试。</li>';
+}
+
+function miniGrids() {
+  const rows = [['7','8','9'],['4','5','6'],['1','2','3']];
+  const src = rows.flat().map(o => S.map[o] ? `<span>${capLabel(S.map[o])}</span>` : '<span class="empty">–</span>').join('');
+  const dst = rows.flat().map(o => `<span>${o}</span>`).join('');
+  return `<div class="mini-grid" aria-hidden="true">${src}</div><span class="arrow" aria-hidden="true">→</span><div class="mini-grid out" aria-hidden="true">${dst}</div>`;
+}
+
+function renderPanel() {
+  const p = $('#panel');
+  const v = visualState();
+  p.innerHTML = `
+    <div class="panel-head">
+      <div class="ph-text"><strong>QuickNumpad</strong><span class="ph-status">${statusLine()}</span></div>
+      <button class="switch" role="switch" aria-checked="${S.enabled}" aria-label="启用 QuickNumpad" data-act="toggle-enabled" ${S.permission ? '' : 'disabled'}></button>
+    </div>
+    ${S.permission ? '' : '<div class="panel-perm"><span>还没有辅助功能权限</span><button class="btn small primary" data-act="grant">授权</button></div>'}
+    <div class="panel-sep"></div>
+    <div class="panel-map" aria-label="当前键位：${keysFor(['7','8','9','4','5','6','1','2','3']).join(' ')}">${miniGrids()}</div>
+    <div class="panel-sep"></div>
+    <button class="menu-row" role="menuitem" data-act="toggle-lock" ${S.lockEnabled && !paused() ? '' : 'disabled'}>
+      <span>${S.mode === 'locked' ? '退出锁定' : '锁定数字模式'}</span><kbd>⌃⌥N</kbd>
+    </button>
+    <div class="panel-sep"></div>
+    <button class="menu-row" role="menuitem" data-act="open-settings"><span>设置…</span><kbd>⌘,</kbd></button>
+    <button class="menu-row" role="menuitem" data-act="open-onboarding"><span>显示使用引导</span></button>
+    <button class="menu-row" role="menuitem" disabled title="原型中不可退出"><span>退出 QuickNumpad</span><kbd>⌘Q</kbd></button>`;
+  void v;
+}
+function setPanel(open) {
+  S.panelOpen = open;
+  $('#qn-btn').setAttribute('aria-expanded', String(open));
+  $('#panel').hidden = !open;
+  if (open) renderPanel();
+}
+
+/* Settings */
+const TABS = [
+  { id:'layout', glyph:'▦', label:'键位' },
+  { id:'trigger', glyph:'⌥', label:'触发方式' },
+  { id:'general', glyph:'⚙︎', label:'通用' },
+];
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(t =>
+    `<button class="tab" role="tab" id="tab-${t.id}" aria-selected="${S.tab === t.id}" data-act="tab" data-tab="${t.id}" data-fid="tab-${t.id}"><span class="tab-glyph" aria-hidden="true">${t.glyph}</span>${t.label}</button>`
+  ).join('');
+}
+
+function keyboardHTML() {
+  const rev = activeReverse();
+  const allRev = new Map();
+  for (const o of [...OUTS, ...OPS]) if (S.map[o]) allRev.set(S.map[o], o);
+  const cls = ['kb'];
+  if (layerOn() && !paused()) cls.push('live');
+  if (S.capture) cls.push('capturing');
+  let html = `<div class="${cls.join(' ')}" id="kb" role="group" aria-label="键位图">`;
+  for (const row of KEYBOARD) {
+    for (const [code, u] of row) {
+      const span = Math.round(u * 4);
+      const out = rev.get(code);
+      const c = ['cap'];
+      let inner = '';
+      let aria = keyName(code);
+      if (code === S.trigger) {
+        c.push('trigger');
+        inner = `<span>${capInner(code)}</span><span class="c-tag">触发</span>`;
+        aria += '，触发键';
+      } else if (out) {
+        c.push('mapped');
+        inner = `<span class="c-src">${capLabel(code) || '空格'}</span><span class="c-out${outDisplay(out).length > 1 ? ' long' : ''}">${outDisplay(out)}</span>`;
+        aria += `，输出 ${outDisplay(out)}`;
+      } else {
+        if (/^(Key|Digit)/.test(code) || PUNCT.has(code)) c.push('letter'); else c.push('mod');
+        inner = capInner(code);
+      }
+      if (isBindable(code)) c.push('bindable');
+      const tag = S.capture && isBindable(code) ? 'button' : 'div';
+      const extra = tag === 'button' ? `data-act="bind-click" data-code="${code}"` : 'role="img"';
+      html += `<${tag} class="${c.join(' ')}" style="grid-column: span ${span}" data-code="${code}" ${extra} aria-label="${aria}">${inner}</${tag}>`;
+    }
+  }
+  return html + '</div>';
+}
+
+function chipHTML(o) {
+  const code = S.map[o];
+  return `<button class="chip${code ? '' : ' unbound'}" aria-pressed="${S.capture === o}" data-act="capture" data-out="${o}" data-fid="chip-${o}">
+    <span class="ch-out">${outDisplay(o)}</span><span class="ch-key">${code ? keyName(code) : '未绑定'}</span></button>`;
+}
+
+function calloutHTML() {
+  if (S.pending) {
+    const { code, out, other } = S.pending;
+    return `<div class="callout confirm" role="alertdialog" aria-label="改绑确认"><span>${keyName(code)} 已用于 ${outDisplay(other)}，改用于 ${outDisplay(out)} 吗？原来的 ${outDisplay(other)} 会变成未绑定。</span>
+      <span class="actions"><button class="btn small" data-act="cancel-pending" data-fid="cancel-pending">取消</button><button class="btn small primary" data-act="confirm-pending" data-fid="confirm-pending">改绑</button></span></div>`;
+  }
+  if (S.capture) {
+    const err = S.notice && S.notice.kind === 'error' ? `<div class="callout error" role="alert">${S.notice.text}</div>` : '';
+    return `${err}<div class="callout capture" role="status"><span>请按下要用作 <b>${outDisplay(S.capture)}</b> 的键，或直接点击上面的键位。按 Esc 取消。</span></div>`;
+  }
+  if (S.notice) return `<div class="callout ${S.notice.kind}" role="status">${S.notice.text}</div>`;
+  return '';
+}
+
+function renderSettings() {
+  const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
+  $('#settings-body').setAttribute('aria-labelledby', 'tab-' + S.tab);
+  let html = '';
+  if (S.tab === 'layout') {
+    html = `
+      <div class="row" style="padding:0 0 2px">
+        <span>中心键</span>
+        <div class="seg" role="group" aria-label="中心键预设">
+          ${Object.entries(PRESETS).map(([k, p]) => `<button aria-pressed="${S.preset === k}" data-act="preset" data-preset="${k}" data-fid="preset-${k}">${p.name}${k === 'D' ? '（左手）' : ''}</button>`).join('')}
+          <button aria-pressed="${S.preset === 'custom'}" disabled title="修改任意键位后自动切换为自定义">自定义</button>
+        </div>
+      </div>
+      <div class="kb-wrap">${keyboardHTML()}</div>
+      <p class="kb-note">蓝色数字是这个键在数字层里的输出。${S.trigger === 'ControlRight' ? '触发键是右 Control，MacBook 内置键盘上没有这个键，需要外接键盘。' : ''}</p>
+      <h3 class="group-title">点击一个数字，再按下要用的键</h3>
+      <div class="group">
+        <div class="chips">${OUTS.map(chipHTML).join('')}</div>
+        <div class="row">
+          <span class="r-label"><span>运算符</span><span class="r-sub">启用后可输入 − + × ÷</span></span>
+          <button class="switch" role="switch" aria-checked="${S.opsEnabled}" aria-label="启用运算符" data-act="toggle-ops" data-fid="toggle-ops"></button>
+        </div>
+        <div class="chips${S.opsEnabled ? '' : ' off'}" style="padding-top:0">${OPS.map(chipHTML).join('')}</div>
+        ${calloutHTML()}
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="r-label"><span>输出为</span><span class="r-sub">Excel 等软件能识别小键盘按键，比如小键盘 Enter</span></span>
+          <select data-act="output-type" data-fid="output-type" aria-label="输出类型">
+            <option value="keypad" ${S.outputType === 'keypad' ? 'selected' : ''}>小键盘按键</option>
+            <option value="main" ${S.outputType === 'main' ? 'selected' : ''}>主键盘数字键</option>
+          </select>
+        </div>
+      </div>`;
+  } else if (S.tab === 'trigger') {
+    const lockOff = S.lockEnabled ? '' : ' disabled';
+    const dis = S.lockEnabled ? '' : 'disabled';
+    html = `
+      <div class="group">
+        <div class="row">
+          <span class="r-label"><span>触发键</span><span class="r-sub">按住这个键时，键盘变成小键盘</span></span>
+          <select data-act="trigger" data-fid="trigger" aria-label="触发键">
+            <option value="AltLeft" ${S.trigger === 'AltLeft' ? 'selected' : ''}>左 Option</option>
+            <option value="AltRight" ${S.trigger === 'AltRight' ? 'selected' : ''}>右 Option</option>
+            <option value="ControlRight" ${S.trigger === 'ControlRight' ? 'selected' : ''}>右 Control（外接键盘）</option>
+            <option disabled>右 Command（原型中不可选）</option>
+            <option disabled>Fn（原型中不可选）</option>
+          </select>
+        </div>
+        <div class="row">
+          <span class="r-label"><span>键位浮层延迟</span><span class="r-sub">按住多久后在屏幕底部显示键位图</span></span>
+          <select data-act="hud-delay" data-fid="hud-delay" aria-label="键位浮层延迟">
+            ${[0, 150, 300, 500, 800].map(ms => `<option value="${ms}" ${S.hudDelay === ms ? 'selected' : ''}>${ms === 0 ? '立即' : ms + ' 毫秒'}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="r-label"><span>锁定模式</span><span class="r-sub">开启后可以不按触发键，持续输入数字</span></span>
+          <button class="switch" role="switch" aria-checked="${S.lockEnabled}" aria-label="锁定模式" data-act="toggle-lock-enabled" data-fid="toggle-lock-enabled"></button>
+        </div>
+        <div class="row indent${lockOff}">
+          <span>双击触发键锁定</span>
+          <button class="switch" role="switch" aria-checked="${S.doubleTap}" aria-label="双击触发键锁定" data-act="toggle-doubletap" data-fid="toggle-doubletap" ${dis}></button>
+        </div>
+        <div class="row indent${lockOff}">
+          <span>快捷键</span><span class="hint"><b>⌃⌥N</b></span>
+        </div>
+        <div class="row indent${lockOff}">
+          <span>自动退出</span>
+          <select data-act="auto-exit" data-fid="auto-exit" aria-label="自动退出" ${dis}>
+            ${[[15,'15 秒无操作'],[30,'30 秒无操作'],[60,'60 秒无操作'],[0,'永不']].map(([v, l]) => `<option value="${v}" ${S.autoExit === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <div class="row indent${lockOff}">
+          <span class="r-label"><span>按到没有映射的键</span><span class="r-sub">防止忘记退出锁定时打出乱码</span></span>
+          <select data-act="unmapped" data-fid="unmapped" aria-label="按到没有映射的键" ${dis}>
+            <option value="block" ${S.unmapped === 'block' ? 'selected' : ''}>拦截并提示</option>
+            <option value="pass" ${S.unmapped === 'pass' ? 'selected' : ''}>照常输入</option>
+            <option value="exit" ${S.unmapped === 'exit' ? 'selected' : ''}>退出锁定</option>
+          </select>
+        </div>
+      </div>`;
+  } else {
+    html = `
+      <div class="group">
+        <div class="row"><span>登录时启动</span><button class="switch" role="switch" aria-checked="${S.launchAtLogin}" aria-label="登录时启动" data-act="toggle-login" data-fid="toggle-login"></button></div>
+        <div class="row"><span class="r-label"><span>显示键位浮层</span><span class="r-sub">按住触发键时在屏幕底部显示</span></span><button class="switch" role="switch" aria-checked="${S.showHUD}" aria-label="显示键位浮层" data-act="toggle-hud" data-fid="toggle-hud"></button></div>
+        <div class="row"><span class="r-label"><span>在这些应用中暂停</span><span class="r-sub">切换到这些应用时自动暂停</span></span><ul class="app-list"><li>Steam</li><li>Parallels Desktop</li><li>屏幕共享</li></ul></div>
+      </div>
+      <div class="group">
+        <div class="row"><span>辅助功能权限</span>${S.permission ? '<span class="perm-ok">已授权</span>' : '<span><span class="perm-no">未授权</span> <button class="btn small primary" data-act="grant" data-fid="grant">授权</button></span>'}</div>
+        <div class="row"><span>隐私</span><span class="hint">只在本机处理按键，不记录、不上传</span></div>
+        <div class="row"><span>版本</span><span class="hint">1.0.0（原型）</span></div>
+      </div>`;
+  }
+  $('#settings-body').innerHTML = html;
+  renderTabs();
+  if (fid) { const el = document.querySelector(`[data-fid="${fid}"]`); if (el) el.focus(); }
+}
+
+/* HUD */
+function hudLayout() {
+  const o = S.opsEnabled, r = n => n - (o ? 0 : 1);
+  const cells = [];
+  if (o) cells.push(['/', 3, 1], ['*', 4, 1]);
+  cells.push(['7', 1, r(2)], ['8', 2, r(2)], ['9', 3, r(2)]);
+  if (o) cells.push(['-', 4, 2]);
+  cells.push(['4', 1, r(3)], ['5', 2, r(3)], ['6', 3, r(3)]);
+  if (o) cells.push(['+', 4, 3]);
+  cells.push(['1', 1, r(4)], ['2', 2, r(4)], ['3', 3, r(4)]);
+  cells.push(['enter', 4, r(4), 1, 2], ['0', 1, r(5), 2, 1], ['.', 3, r(5)]);
+  return cells;
+}
+function renderHUD() {
+  const hud = $('#hud');
+  const show = S.hudVisible && S.mode === 'hold' && !paused();
+  if (show && !hud.classList.contains('show')) {
+    $('#hud-grid').innerHTML = hudLayout().map(([out, col, row, cs = 1, rs = 1]) => {
+      const code = S.map[out];
+      return `<div class="hk${code ? '' : ' unbound'}${out === 'enter' ? ' wide' : ''}" data-out="${out}" style="grid-column:${col} / span ${cs};grid-row:${row} / span ${rs}">
+        <span class="hk-src">${code ? (capLabel(code) || '空格') : ''}</span><span class="hk-out">${outDisplay(out)}</span></div>`;
+    }).join('');
+    $('#hud-foot').textContent = `松开${trigName()} 恢复正常打字`;
+  }
+  hud.classList.toggle('show', show);
+}
+function renderLockbar() {
+  const bar = $('#lockbar');
+  if (bar.classList.contains('notice')) return;
+  const show = S.mode === 'locked' && !paused();
+  bar.hidden = !show;
+  if (show) bar.innerHTML = '<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="0.5" y="6" width="11" height="7.5" rx="1.6" fill="currentColor"/><path d="M3 6V4.2a3 3 0 0 1 6 0V6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>数字模式已锁定，按 <kbd>Esc</kbd> 退出</span>';
+}
+function showNotice(text) {
+  const bar = $('#lockbar');
+  clearTimeout(noticeTimer);
+  bar.classList.add('notice');
+  bar.hidden = false;
+  bar.textContent = text;
+  noticeTimer = setTimeout(() => { bar.classList.remove('notice'); renderLockbar(); }, 2600);
+}
+function shakeLockbar() {
+  const bar = $('#lockbar');
+  bar.classList.remove('shake'); void bar.offsetWidth; bar.classList.add('shake');
+}
+function flash(out, code) {
+  for (const el of document.querySelectorAll(`.hk[data-out="${out}"], .cap[data-code="${code}"]`)) {
+    el.classList.add('hit');
+    setTimeout(() => el.classList.remove('hit'), 110);
+  }
+}
+
+/* ---------- Onboarding ---------- */
+let demoTimer = null;
+function renderOnboarding() {
+  const scrim = $('#onboarding');
+  scrim.hidden = !S.obOpen;
+  clearInterval(demoTimer);
+  if (!S.obOpen) return;
+  const step = S.obStep;
+  const bars = [1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('');
+  let body = '';
+  if (step === 1) {
+    body = `
+      <h1 id="ob-title">按住${trigName()}，右手下方就是小键盘</h1>
+      <p>松开就恢复正常打字。不按的时候，键盘和平常完全一样。</p>
+      <div class="demo" id="demo" aria-label="演示：按住${trigName()}后，H J K 输出 4 5 6">
+        <div class="demo-keys" aria-hidden="true">
+          <div class="demo-row">${['Y7','U8','I9'].map(dk).join('')}</div>
+          <div class="demo-row">${['H4','J5','K6'].map(dk).join('')}</div>
+          <div class="demo-row">${['N1','M2',',3'].map(dk).join('')}<div class="dk opt">${trigName()}</div></div>
+        </div>
+        <div class="demo-side" aria-hidden="true"><div class="demo-field" id="demo-field"></div><span class="demo-caption" id="demo-caption">平常打字</span></div>
+      </div>
+      <div class="sheet-foot"><span></span><div class="right"><button class="btn primary" data-act="ob-next" data-fid="ob-next">下一步</button></div></div>`;
+  } else if (step === 2) {
+    const st = S.permission
+      ? '<span class="pc-state ok">已授权</span><span class="pc-sub">可以开始使用了</span>'
+      : S.obWaiting
+        ? '<span class="pc-state"><span class="spinner"></span>正在等待授权…</span><span class="pc-sub">在系统设置的「隐私与安全性 → 辅助功能」中打开 QuickNumpad</span>'
+        : '<span class="pc-state no">未授权</span><span class="pc-sub">原型中点击按钮后会自动模拟授权</span>';
+    body = `
+      <h1 id="ob-title">允许 QuickNumpad 读取按键</h1>
+      <p>macOS 要求改写按键的应用获得「辅助功能」权限。QuickNumpad 只在本机处理按键，不记录、不上传。</p>
+      <div class="perm-card"><div class="pc-text">${st}</div>
+        ${S.permission ? '' : `<button class="btn" data-act="ob-grant" data-fid="ob-grant" ${S.obWaiting ? 'disabled' : ''}>打开系统设置</button>`}</div>
+      <div class="sheet-foot"><button class="btn" data-act="ob-back" data-fid="ob-back">上一步</button><div class="right"><button class="btn primary" data-act="ob-next" data-fid="ob-next" ${S.permission ? '' : 'disabled'}>下一步</button></div></div>`;
+  } else {
+    body = `
+      <h1 id="ob-title">选一个中心键</h1>
+      <p>中心键就是数字 5 的位置，其余数字会自动排好。以后可以在设置里随时修改。</p>
+      <div class="preset-cards">
+        ${Object.entries(PRESETS).map(([k, p]) => {
+          const m = derive(p.center);
+          const g = ['7','8','9','4','5','6','1','2','3'].map(o => `<span>${capLabel(m[o])}</span>`).join('');
+          return `<button class="preset-card" aria-pressed="${S.preset === k}" data-act="preset" data-preset="${k}" data-fid="ob-preset-${k}">
+            <span class="pc-name">${p.name}</span><div class="mini-grid" aria-hidden="true">${g}</div><span class="pc-desc">${p.desc}</span></button>`;
+        }).join('')}
+      </div>
+      <label class="visually-hidden" for="trial">试一试</label>
+      <input class="trial" id="trial" data-practice data-fid="trial" autocomplete="off" spellcheck="false" placeholder="试一试：按住${trigName()}，再按 ${keysFor(['4','5','6']).join(' ')}">
+      <div class="sheet-foot"><button class="btn" data-act="ob-back" data-fid="ob-back">上一步</button><div class="right"><button class="btn primary" data-act="ob-done" data-fid="ob-done">开始使用</button></div></div>`;
+  }
+  const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
+  const trialVal = $('#trial') ? $('#trial').value : '';
+  $('#ob-sheet').innerHTML = `<button class="sheet-close" data-act="ob-close">稍后再说</button><div class="steps"><span>第 ${step} 步，共 3 步</span>${bars}</div>${body}`;
+  if ($('#trial')) $('#trial').value = trialVal;
+  if (fid) { const el = $(`#ob-sheet [data-fid="${fid}"]`); if (el && !el.disabled) el.focus(); }
+  if (step === 1) runDemo();
+}
+function dk(s) { return `<div class="dk m" data-k="${s[0]}"><span class="d-src">${s[0]}</span><span class="d-out">${s[1]}</span></div>`; }
+function runDemo() {
+  const demo = $('#demo'), field = $('#demo-field'), cap = $('#demo-caption');
+  if (!demo) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    demo.classList.add('on'); field.textContent = '456'; cap.textContent = `按住${trigName()}`; return;
+  }
+  const frames = [
+    () => { demo.classList.remove('on'); field.textContent = ''; cap.textContent = '平常打字'; },
+    () => { demo.classList.add('on'); cap.textContent = `按住${trigName()}`; },
+    () => hitDemo('H', '4'), () => hitDemo('J', '45'), () => hitDemo('K', '456'),
+    () => {}, () => { demo.classList.remove('on'); cap.textContent = '松开，恢复正常打字'; }, () => {},
+  ];
+  let i = 0;
+  frames[0]();
+  demoTimer = setInterval(() => { i = (i + 1) % frames.length; frames[i](); }, 650);
+  function hitDemo(k, text) {
+    const el = demo.querySelector(`[data-k="${k}"]`);
+    el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 160);
+    field.textContent = text;
+  }
+}
+function grantPermission(fromOnboarding) {
+  if (fromOnboarding) {
+    S.obWaiting = true; renderOnboarding();
+    setTimeout(() => { S.obWaiting = false; S.permission = true; log('已获得辅助功能权限'); renderAll(); $('#ob-sheet [data-fid="ob-next"]')?.focus(); }, 1200);
+  } else {
+    S.permission = true; log('已获得辅助功能权限'); renderAll();
+  }
+}
+
+/* ---------- Clicks & changes ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t) {
+    if (S.panelOpen && !e.target.closest('#panel') && !e.target.closest('#qn-btn')) setPanel(false);
+    return;
+  }
+  const act = t.dataset.act;
+  switch (act) {
+    case 'toggle-enabled': S.enabled = !S.enabled; if (!S.enabled) { clearTimeout(lockTimer); S.mode = 'idle'; S.hudVisible = false; } log(S.enabled ? '已启用' : '已暂停'); renderAll(); break;
+    case 'toggle-lock': setPanel(false); if (S.mode === 'locked') exitLock('从菜单退出锁定'); else enterLock(); break;
+    case 'open-settings': setPanel(false); S.settingsOpen = true; renderAll(); $('#tab-' + S.tab).focus(); break;
+    case 'open-onboarding': setPanel(false); S.obOpen = true; S.obStep = 1; renderOnboarding(); $('#ob-sheet [data-fid="ob-next"]')?.focus(); break;
+    case 'grant': grantPermission(false); break;
+    case 'tab': S.tab = t.dataset.tab; S.capture = null; S.pending = null; S.notice = null; renderSettings(); break;
+    case 'preset': applyPreset(t.dataset.preset); break;
+    case 'capture': startCapture(t.dataset.out); break;
+    case 'bind-click': if (S.capture) tryBind(t.dataset.code); break;
+    case 'confirm-pending': { const { code, out, other } = S.pending; bind(out, code, other); break; }
+    case 'cancel-pending': cancelPending(); break;
+    case 'toggle-ops': S.opsEnabled = !S.opsEnabled; renderAll(); break;
+    case 'toggle-lock-enabled': S.lockEnabled = !S.lockEnabled; if (!S.lockEnabled) exitLock('关闭锁定模式'); renderAll(); break;
+    case 'toggle-doubletap': S.doubleTap = !S.doubleTap; renderAll(); break;
+    case 'toggle-login': S.launchAtLogin = !S.launchAtLogin; renderSettings(); break;
+    case 'toggle-hud': S.showHUD = !S.showHUD; renderSettings(); break;
+    case 'ob-next': S.obStep++; renderOnboarding(); break;
+    case 'ob-back': S.obStep--; renderOnboarding(); break;
+    case 'ob-grant': grantPermission(true); break;
+    case 'ob-close': case 'ob-done': S.obOpen = false; renderOnboarding(); $('#practice').focus(); break;
+  }
+});
+$('#qn-btn').addEventListener('click', () => setPanel(!S.panelOpen));
+$('#close-settings').addEventListener('click', () => { S.settingsOpen = false; S.capture = null; S.pending = null; renderAll(); });
+$('#clear-practice').addEventListener('click', () => { const p = $('#practice'); p.value = ''; snapshot(p); p.focus(); });
+document.addEventListener('change', e => {
+  const t = e.target, act = t.dataset && t.dataset.act;
+  if (!act) return;
+  if (act === 'output-type') S.outputType = t.value;
+  if (act === 'trigger') { releaseAll(); if (S.mode === 'hold') endHold(); S.trigger = t.value; }
+  if (act === 'hud-delay') S.hudDelay = Number(t.value);
+  if (act === 'auto-exit') { S.autoExit = Number(t.value); armLockTimer(); }
+  if (act === 'unmapped') S.unmapped = t.value;
+  renderAll();
+});
+
+function renderAll() {
+  $('#settings-win').hidden = !S.settingsOpen;
+  $('#desktop').classList.toggle('settings-closed', !S.settingsOpen);
+  if (S.settingsOpen) renderSettings();
+  renderStatus();
+  if (S.obOpen) renderOnboarding();
+}
+
+function tick() {
+  const d = new Date();
+  const days = '日一二三四五六';
+  $('#clock').textContent = `${d.getMonth() + 1}月${d.getDate()}日 周${days[d.getDay()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+tick(); setInterval(tick, 15000);
+renderLog();
+renderAll();
+renderOnboarding();
+</script>
+</body>
+</html>

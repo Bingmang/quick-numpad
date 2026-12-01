@@ -1,0 +1,50 @@
+name: Publish macOS release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check tag and run tests
+        shell: bash
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'Tag %s does not match app version %s\n' "$GITHUB_REF_NAME" "$version" >&2
+            exit 1
+          fi
+          swift test
+      - name: Build universal DMG
+        run: ./scripts/build-dmg.sh
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes="$RUNNER_TEMP/quicknumpad-release.md"
+          cat > "$notes" <<'NOTES'
+          Hold **left Option (⌥)** and press `H J K` to type `456`. Choose a different trigger or assign all ten digits in Settings.
+
+          按住 **左 Option（⌥）** 再按 `H J K`，即可输入 `456`。触发键和 10 个数字键位均可在设置中修改。
+
+          Download the DMG and drag QuickNumpad into Applications. This universal build supports Apple silicon and Intel Macs running macOS 13 or later. It uses ad hoc signing and has yet to be notarized by Apple.
+
+          下载 DMG 后，将 QuickNumpad 拖入「应用程序」。通用安装包支持 macOS 13 及以上版本，适用于 Apple 芯片和 Intel Mac。本版采用临时签名，尚未经过 Apple 公证。
+
+          [Installation instructions](https://github.com/Bingmang/quick-numpad#install) · [中文安装说明](https://github.com/Bingmang/quick-numpad/blob/main/README_CN.md#安装)
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "dist/QuickNumpad-$version.dmg" \
+            --verify-tag --title "QuickNumpad $version" --notes-file "$notes" --latest
