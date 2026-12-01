@@ -455,7 +455,7 @@ func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
 
 - 不记录、不存储、不上传任何按键内容
 - 除 Sparkle 检查更新外不发任何网络请求，可在设置中关闭自动检查
-- 开源 `EventTapService` 和 `KeyMapper` 两个模块，方便用户审查
+- 公开键盘事件处理与键位映射的源码，供用户审查。使用权限见[许可证](../LICENSE)
 - 官网和引导页写清楚：「QuickNumpad 只在本机处理按键」
 
 ### 7.9 分发

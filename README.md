@@ -1,10 +1,12 @@
 # QuickNumpad
 
-[简体中文](README_CN.md) · [Download for macOS](https://github.com/Bingmang/quick-numpad/releases/latest)
+[简体中文](README_CN.md) · [Try the interactive demo](https://bingmang.github.io/quick-numpad/) · [Download for macOS](https://github.com/Bingmang/quick-numpad/releases/latest)
 
 QuickNumpad turns part of your MacBook keyboard into a number pad while you hold **left Option (⌥)**. Keep your right hand on the letter keys while entering prices, order numbers, or a column of figures. Release Option to go back to typing.
 
 ## Try it
+
+Open the [browser demo (Chinese)](https://bingmang.github.io/quick-numpad/), complete or skip the welcome guide, then click the practice field. The demo simulates permission prompts and only handles keys inside the page. You can also download and open the [standalone HTML](prototype/index.html) locally.
 
 With the default layout, hold **left ⌥** and press `H J K` for `456`, or `Y U I` for `789`.
 
@@ -49,4 +51,8 @@ swift test
 
 The DMG appears in `dist/`. To build just the app, run `./scripts/build-app.sh` and open `dist/QuickNumpad.app`.
 
-[Product design (Chinese)](docs/design.md) · [Browser prototype (Chinese)](prototype/index.html)
+[Product design (Chinese)](docs/design.md)
+
+## License
+
+Copyright © 2026 Bingmang. You may install and use QuickNumpad, read the source, and make private modifications. Redistribution, resale, and publication of modified versions require written permission, subject to the rights described in the license. [QuickNumpad License](LICENSE)

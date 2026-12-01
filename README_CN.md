@@ -1,10 +1,12 @@
 # QuickNumpad
 
-[English](README.md) · [下载 macOS 安装包](https://github.com/Bingmang/quick-numpad/releases/latest)
+[English](README.md) · [在线试玩](https://bingmang.github.io/quick-numpad/) · [下载 macOS 安装包](https://github.com/Bingmang/quick-numpad/releases/latest)
 
 QuickNumpad 是一款为 MacBook 设计的菜单栏小工具。录入金额、订单号或一整列数据时，左手按住 **左 Option（⌥）**，右手就能在字母区输入数字。松开 Option，即可继续打字。
 
 ## 试一试
+
+打开[在线原型](https://bingmang.github.io/quick-numpad/)，完成或跳过引导，点击试打框即可体验。授权弹窗为演示，按键仅在网页内生效。也可以下载[单文件原型](prototype/index.html)，用浏览器在本地打开。
 
 使用默认键位，按住 **左 ⌥** 再按 `H J K`，就能输入 `456`。按 `Y U I` 则输入 `789`。
 
@@ -49,4 +51,8 @@ swift test
 
 构建后的 DMG 位于 `dist/`。如果只想构建应用，运行 `./scripts/build-app.sh`，再打开 `dist/QuickNumpad.app`。
 
-[产品设计稿](docs/design.md) · [网页交互原型](prototype/index.html)
+[产品设计稿](docs/design.md)
+
+## 许可协议
+
+版权所有 © 2026 Bingmang。你可以安装和使用 QuickNumpad、查看源码，并为自己构建或修改。除许可证中说明的权利外，再分发、转售或公开发布改版须事先取得书面许可。以英文许可证正文为准。 [QuickNumpad 许可证](LICENSE)
